@@ -413,7 +413,7 @@ h1.page{font-family:"Bowlby One",sans-serif;font-size:1.9rem;margin:0;line-heigh
   <section class="tab" id="tab-order">
     <div class="px" style="padding-top:16px">
       <div class="page-head"><h1 class="page">TAKEOUT</h1><span class="ja">持ち帰り予約</span></div>
-      <p style="margin:8px 0 0;font-size:.9rem;font-weight:700">電話がつながらないときも、ここから持ち帰りを予約できます。店頭でのお持ち帰りなので、バーガー・サンドイッチはポテト付きです。このページから送信すると、お店に注文メールが届き、あなたにも受付メールが自動で届きます。</p>
+      <p style="margin:8px 0 0;font-size:.9rem;font-weight:700">電話がつながらないときも、ここから持ち帰りを予約できます。店頭でのお持ち帰りなので、バーガー・サンドイッチはポテト付きです。このページから送信すると、お店に注文メールが届きます。送信完了の画面がご注文の控えになりますので、スクリーンショットで保存してください。</p>
       <div class="note-box" style="background:var(--cheese)">
         <p style="margin:0;font-weight:900">🥬 各種ハンバーガー・サンドイッチにはレタス・トマト・オニオン・マスタード・マヨネーズが入っています</p>
         <p style="margin:4px 0 0">苦手なものがある方は、1個ごとの「抜き」から選べます。</p>
@@ -427,15 +427,7 @@ h1.page{font-family:"Bowlby One",sans-serif;font-size:1.9rem;margin:0;line-heigh
         <div id="order-menu"></div>
         <p class="small-note" style="margin-top:4px">サラダは店内限定のため持ち帰りできません。そのため持ち帰り予約のセットは「単品」と「ドリンクセット（+300円）」のみで、ドリンク＆サラダセットは選べません。トッピング・抜き・ドリンクセットは1個ごとに別々に選べます（例：同じバーガー2個で、1個目だけハラペーニョ追加＆ドリンクセット、2個目はそのまま単品）。ドリンクセットにした個は、その場でドリンクの種類を選んでください。店内限定メニュー（雪山ホワイトチーズバーガー、ザ・モンスター2027、フォンダンショコラ）も持ち帰りできないため、予約メニューには含まれません。</p>
 
-        <form class="card ord-summary" id="order-post-form" action="https://formsubmit.co/njcch491@yahoo.co.jp" method="POST">
-          <input type="hidden" name="_cc" value="hikaru-burgerland@muse.ai" />
-          <input type="hidden" name="_subject" id="fs-subject" value="" />
-          <input type="hidden" name="_template" value="table" />
-          <input type="hidden" name="_captcha" value="false" />
-          <input type="hidden" name="_autoresponse" id="fs-autoresponse" value="" />
-          <input type="hidden" name="_next" value="https://burgerland-japan.github.io/?thanks=1" />
-          <input type="hidden" name="注文内容" id="fs-order-text" value="" />
-          <input type="hidden" name="合計" id="fs-total" value="" />
+        <div class="card ord-summary">
           <h3>🧾 注文内容</h3>
           <div id="order-lines"></div>
           <div class="ord-total"><span class="lb">合計（店頭払い）</span><span class="amt" id="order-total">0円</span></div>
@@ -443,29 +435,29 @@ h1.page{font-family:"Bowlby One",sans-serif;font-size:1.9rem;margin:0;line-heigh
 
           <div class="form-field">
             <label for="order-time">受け取り希望時刻<span class="req">必須</span></label>
-            <select id="order-time" name="受け取り希望時刻"></select>
+            <select id="order-time"></select>
             <p class="err" id="order-time-msg" role="alert" style="display:none"></p>
           </div>
           <div class="form-field">
             <label for="order-name">お名前<span class="req">必須</span></label>
-            <input id="order-name" name="お名前" type="text" autocomplete="name" placeholder="例：山田 太郎" />
+            <input id="order-name" type="text" autocomplete="name" placeholder="例：山田 太郎" />
           </div>
           <div class="form-field">
             <label for="order-phone">電話番号<span class="req">必須</span></label>
-            <input id="order-phone" name="電話番号" type="tel" autocomplete="tel" placeholder="例：090-1234-5678" />
+            <input id="order-phone" type="tel" autocomplete="tel" placeholder="例：090-1234-5678" />
           </div>
           <div class="form-field">
             <label for="order-email">メールアドレス<span class="req">必須</span></label>
-            <input id="order-email" name="email" type="email" autocomplete="email" placeholder="例：you@example.com" />
-            <p class="small-note" style="margin-top:4px">送信と同時に、このアドレスへ受付メールを自動でお送りします。</p>
+            <input id="order-email" type="email" autocomplete="email" placeholder="例：you@example.com" />
+            <p class="small-note" style="margin-top:4px">このアドレスは、お店からのご連絡用です。</p>
           </div>
           <div class="form-field">
             <label for="order-memo">備考</label>
-            <textarea id="order-memo" name="備考" placeholder="辛さの調整、アレルギーなどあればご記入ください"></textarea>
+            <textarea id="order-memo" placeholder="辛さの調整、アレルギーなどあればご記入ください"></textarea>
           </div>
           <p class="err" id="order-err" role="alert" style="display:none"></p>
           <button class="btn red" type="button" id="order-submit" style="margin-top:16px">注文内容を確認する</button>
-        </form>
+        </div>
       </div>
 
       <div id="order-confirm-view" style="display:none"></div>
@@ -1080,11 +1072,11 @@ function showOrderDone(text, totals){
  var view = document.getElementById("order-confirm-view");
  view.innerHTML =
    '<div class="center-done"><div class="done-circle">✓</div><p style="font-size:1.1rem;font-weight:900;margin:12px 0 0">ご注文を受け付けました！</p>'+
-   '<p style="font-size:.88rem;font-weight:700;color:var(--dim);margin:6px 0 0">受付メールを、入力いただいたメールアドレスへ自動でお送りしました。ご用意できない場合のみ、お店からお電話します。連絡がなければ、希望時刻にご来店ください。</p></div>'+
+   '<p style="font-size:.88rem;font-weight:700;color:var(--dim);margin:6px 0 0">この画面がご注文の控えです。スクリーンショットで保存してください。ご用意できない場合のみ、お店からお電話します。連絡がなければ、希望時刻にご来店ください。</p></div>'+
    '<p style="font-weight:900;margin:16px 0 0">🧾 注文内容の控え</p>'+
    '<div class="order-text">'+esc(text)+"</div>"+
    '<div class="ord-total"><span class="lb">合計（店頭払い）</span><span class="amt">'+yen(totals.total)+"</span></div>"+
-   '<p class="small-note" style="margin-top:12px">キャンセルは、受付メールへの返信でご連絡ください。お支払いは店頭でお願いします。</p>'+
+   '<p class="small-note" style="margin-top:12px">キャンセルは njcch491@yahoo.co.jp へメールでご連絡ください。お支払いは店頭でお願いします。</p>'+
    '<button class="btn gold" type="button" id="order-new" style="margin-top:16px">新しい注文をする</button>';
  document.getElementById("order-form-view").style.display = "none";
  view.style.display = "block";
@@ -1123,20 +1115,15 @@ document.getElementById("order-submit").addEventListener("click", function(){
  var email = document.getElementById("order-email").value.trim();
  if(!name){ orderError("お名前を入力してください。"); return; }
  if(phone.replace(/[^0-9]/g,"").length < 9){ orderError("電話番号を入力してください（ご用意できない場合にのみ、お店からお電話します）。"); return; }
- if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ orderError("メールアドレスを入力してください（受付メールをお送りします）。"); return; }
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){ orderError("メールアドレスを入力してください（お店からの連絡用です）。"); return; }
  orderError(null);
  var timeStr = sel.value;
  var text = buildOrderText(timeStr);
  var subject = "【持ち帰り予約】" + name + "様 " + timeStr + "受け取り";
- var autoresponseText = "Burger Land です。ご注文を受け付けました。\n\nお作りできない場合のみ、お店からお電話します。連絡がなければ、ご希望の時刻にご来店ください。お支払いは店頭でお願いします。\nキャンセルは、このメールへの返信でご連絡ください。\n\n―― ご注文内容 ――\n" + text;
- var fsSubject = document.getElementById("fs-subject"); if(fsSubject) fsSubject.value = subject;
- var fsAuto = document.getElementById("fs-autoresponse"); if(fsAuto) fsAuto.value = autoresponseText;
- var fsText = document.getElementById("fs-order-text"); if(fsText) fsText.value = text;
- var fsTotal = document.getElementById("fs-total"); if(fsTotal) fsTotal.value = yen(totals.total);
  var view = document.getElementById("order-confirm-view");
  view.innerHTML =
    '<div class="center-done"><p style="font-size:1.1rem;font-weight:900;margin:0">この内容で注文しますか？</p>'+
-   '<p style="font-size:.88rem;font-weight:700;color:var(--dim);margin:6px 0 0">「注文を送信する」を押すと、お店に注文メールが届き、あなたのメールアドレスへ受付メールが自動で届きます。</p></div>'+
+   '<p style="font-size:.88rem;font-weight:700;color:var(--dim);margin:6px 0 0">「注文を送信する」を押すと、お店に注文メールが届きます。送信完了の画面がご注文の控えになります。</p></div>'+
    '<div class="order-text">'+esc(text)+"</div>"+
    '<div class="ord-total"><span class="lb">合計（店頭払い）</span><span class="amt">'+yen(totals.total)+"</span></div>"+
    '<p class="err" id="order-send-err" role="alert" style="display:none"></p>'+
@@ -1152,67 +1139,38 @@ document.getElementById("order-submit").addEventListener("click", function(){
  document.getElementById("order-send").addEventListener("click", function(){
    var btn = this;
    var errEl = document.getElementById("order-send-err");
-   errEl.style.display = "none";
-   /* 送信直前の最終バリデーション（問題があればPOSTしない） */
-   var latestTotals = cartTotals();
-   if(latestTotals.count===0){ errEl.style.display = "block"; errEl.textContent = "商品を1つ以上選んでください。「注文内容を修正する」から選び直してください。"; return; }
-   if(!name || phone.replace(/[^0-9]/g,"").length < 9 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){
-     errEl.style.display = "block"; errEl.textContent = "お名前・電話番号・メールアドレスを確認してください。「注文内容を修正する」から直してください。"; return;
-   }
-   for(var vk in cart){
-     var ve = cart[vk];
-     if(ve.qty>0 && canCustomize(ve)){
-       syncUnits(ve);
-       for(var vi=0; vi<ve.units.length; vi++){
-         if(ve.units[vi].set && !ve.units[vi].drink){
-           errEl.style.display = "block"; errEl.textContent = "ドリンクセットのドリンクが選ばれていない商品があります。「注文内容を修正する」から選んでください。"; return;
-         }
-       }
-     }
-   }
    btn.disabled = true;
    btn.textContent = "送信中…";
-   /* 完了画面用の控えを保存してから、通常フォームPOSTで送信する（FormSubmitが _next へ戻す） */
-   try{
-     sessionStorage.setItem("bl_thanks_text", text);
-     sessionStorage.setItem("bl_thanks_total", String(totals.total));
-     sessionStorage.setItem("bl_thanks_time", timeStr);
-   }catch(e){}
-   var s2 = document.getElementById("fs-subject"); if(s2) s2.value = subject;
-   var a2 = document.getElementById("fs-autoresponse"); if(a2) a2.value = autoresponseText;
-   var t2 = document.getElementById("fs-order-text"); if(t2) t2.value = text;
-   var tot2 = document.getElementById("fs-total"); if(tot2) tot2.value = yen(totals.total);
-   var form = document.getElementById("order-post-form");
-   if(form){ form.submit(); }
-   else { btn.disabled = false; btn.textContent = "注文を送信する"; errEl.style.display = "block"; errEl.textContent = "送信できませんでした。お急ぎの場合はお電話（059-245-5025）でご注文ください。"; }
+   errEl.style.display = "none";
+   fetch("https://formsubmit.co/ajax/" + SHOP_ORDER_EMAIL, {
+     method: "POST",
+     headers: { "Content-Type": "application/json", "Accept": "application/json" },
+     body: JSON.stringify({
+       "email": email,
+       "お名前": name,
+       "電話番号": phone,
+       "受け取り希望時刻": timeStr,
+       "注文内容": text,
+       "合計": yen(totals.total),
+       "_subject": subject,
+       "_cc": ORDER_CC_EMAIL,
+       "_replyto": email,
+       "_template": "table",
+       "_captcha": "false"
+     })
+   }).then(function(res){
+     if(!res.ok) throw new Error("send failed");
+     return res.json();
+   }).then(function(){
+     showOrderDone(text, totals);
+   }).catch(function(){
+     btn.disabled = false;
+     btn.textContent = "注文を送信する";
+     errEl.style.display = "block";
+     errEl.textContent = "送信できませんでした。通信状態を確認して、もう一度お試しください。お急ぎの場合はお電話（059-245-5025）でご注文ください。";
+   });
  });
 });
-/* 通常POSTフォームの誤送信ガード：Enter等での直接送信は確認画面へ回す（実際の送信は確認画面のボタンから form.submit() で行う） */
-var orderPostFormEl = document.getElementById("order-post-form");
-if(orderPostFormEl){
- orderPostFormEl.addEventListener("submit", function(ev){ ev.preventDefault(); var b=document.getElementById("order-submit"); if(b) b.click(); });
-}
-/* FormSubmit の _next（?thanks=1）で戻ってきたら、保存しておいた控えで完了画面を表示する */
-(function handleThanksReturn(){
- var params = null;
- try{ params = new URLSearchParams(window.location.search); }catch(e){}
- if(!params || params.get("thanks")!=="1") return;
- var savedText = "", savedTotal = 0;
- try{
-   savedText = sessionStorage.getItem("bl_thanks_text") || "";
-   savedTotal = parseInt(sessionStorage.getItem("bl_thanks_total") || "0", 10) || 0;
-   sessionStorage.removeItem("bl_thanks_text");
-   sessionStorage.removeItem("bl_thanks_total");
-   sessionStorage.removeItem("bl_thanks_time");
- }catch(e){}
- try{ window.history.replaceState(null, "", window.location.pathname + window.location.hash); }catch(e){}
- goTab("order");
- if(savedText){
-   showOrderDone(savedText, { total: savedTotal });
- } else {
-   showOrderDone("【Burger Land 持ち帰り予約】\nご注文を受け付けました。\n注文内容の控えは、受付メールをご確認ください。", { total: savedTotal });
- }
-})();
 renderOrderMenu();
 updateOrderSummary();
 
