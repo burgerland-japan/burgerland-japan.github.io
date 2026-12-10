@@ -420,7 +420,8 @@ h1.page{font-family:"Bowlby One",sans-serif;font-size:1.9rem;margin:0;line-heigh
       </div>
       <div class="note-box">
         <p style="margin:0;font-weight:900">⏰ 受け取り時刻の目安</p>
-        <p style="margin:4px 0 0">合計 <b>5個まで → 30分後〜</b>／<b>6個以上 → 60分後〜</b>（15分刻み・受け取りは20:00まで）。お支払いは店頭でお願いします。ご用意できない場合や大幅に遅れる場合のみ、お店からお電話します。連絡がなければ、希望時刻にご来店ください。</p>
+        <p style="margin:4px 0 0">合計 <b>5個まで → 30分後〜</b>／<b>6個以上 → 60分後〜</b>（15分刻み・受け取りは20:00まで）。ご予約は合計10個までです。お支払いは店頭でお願いします。ご用意できない場合や大幅に遅れる場合のみ、お店からお電話します。連絡がなければ、希望時刻にご来店ください。</p>
+        <p style="margin:6px 0 0">不定休のため、休業日のご注文にはお店からお電話します。</p>
       </div>
 
       <div id="order-form-view">
@@ -432,6 +433,7 @@ h1.page{font-family:"Bowlby One",sans-serif;font-size:1.9rem;margin:0;line-heigh
           <div id="order-lines"></div>
           <div class="ord-total"><span class="lb">合計（店頭払い）</span><span class="amt" id="order-total">0円</span></div>
           <p class="small-note" id="order-count-note" style="margin-top:4px"></p>
+          <p class="err" id="order-limit-msg" role="alert" style="display:none;margin-top:6px">ご予約は合計10個までです。これ以上は追加できません。</p>
 
           <div class="form-field">
             <label for="order-time">受け取り希望時刻<span class="req">必須</span></label>
@@ -811,6 +813,7 @@ function openScanner(){
 var SHOP_ORDER_EMAIL = "njcch491@yahoo.co.jp"; /* 注文メールの宛先（お店） */
 var ORDER_CC_EMAIL = "hikaru-burgerland@muse.ai"; /* 注文メールの控え（同送先） */
 var DRINK_SET_ADD = 300; /* ドリンクセット1個あたりの加算額 */
+var MAX_ORDER_COUNT = 10; /* 予約できる合計個数の上限 */
 var DRINK_NAMES = [];
 MENU.filter(function(c){ return c.id==="drink"; })[0].groups.forEach(function(g){ g.items.forEach(function(it){ DRINK_NAMES.push(it.name); }); });
 var NUKI_ITEMS = ["トマト","レタス","オニオン","マスタード","マヨネーズ"];
@@ -933,21 +936,45 @@ function updateOrderSummary(){
  document.getElementById("order-lines").innerHTML = lines || '<p style="font-weight:700;color:var(--dim);font-size:.88rem;margin:4px 0">まだ商品が選ばれていません。上のメニューから ＋ で追加してください。</p>';
  document.getElementById("order-total").textContent = yen(totals.total);
  document.getElementById("order-count-note").textContent = totals.count>0
-   ? "合計 "+totals.count+" 個 → 受け取りは "+(totals.count>5?"60分後":"30分後")+" から選べます"
-   : "合計 5個まで → 30分後から／6個以上 → 60分後から選べます";
+   ? "合計 "+totals.count+" / "+MAX_ORDER_COUNT+" 個 → 受け取りは "+(totals.count>5?"60分後":"30分後")+" から選べます"
+   : "合計 5個まで → 30分後から／6個以上 → 60分後から選べます（ご予約は合計"+MAX_ORDER_COUNT+"個までです）";
+ var limitMsg = document.getElementById("order-limit-msg");
+ if(limitMsg){
+   if(totals.count >= MAX_ORDER_COUNT){
+     limitMsg.style.display = "block";
+     limitMsg.textContent = "ご予約は合計"+MAX_ORDER_COUNT+"個までです。これ以上は追加できません。";
+   } else {
+     limitMsg.style.display = "none";
+   }
+ }
+ document.querySelectorAll("[data-inc]").forEach(function(btn){
+   if(totals.count >= MAX_ORDER_COUNT){
+     btn.disabled = true;
+     btn.style.opacity = "0.45";
+   } else {
+     btn.disabled = false;
+     btn.style.opacity = "";
+   }
+ });
  /* pickup slots */
  var sel = document.getElementById("order-time");
  var prev = sel.value;
  var slots = buildSlots(totals.count);
  var msg = document.getElementById("order-time-msg");
+ var submitBtn = document.getElementById("order-submit");
  if(!slots.length){
    sel.innerHTML = "";
    sel.disabled = true;
+   sel.style.display = "none";
    msg.style.display = "block";
-   msg.textContent = "本日の予約受付は終了しました（受け取りは20:00までです）。";
+   msg.textContent = "本日の受付は終了しました";
+   if(submitBtn){ submitBtn.disabled = true; submitBtn.textContent = "本日の受付は終了しました"; }
  } else {
    sel.disabled = false;
+   sel.style.display = "";
    msg.style.display = "none";
+   msg.textContent = "";
+   if(submitBtn){ submitBtn.disabled = false; submitBtn.textContent = "注文内容を確認する"; }
    sel.innerHTML = slots.map(function(d){ return '<option value="'+fmtTime(d)+'">'+fmtTime(d)+"</option>"; }).join("");
    if(prev && slots.some(function(d){ return fmtTime(d)===prev; })) sel.value = prev;
  }
@@ -990,6 +1017,12 @@ document.getElementById("order-menu").addEventListener("click", function(ev){
  var topBtn = ev.target.closest("[data-top]"), nukiBtn = ev.target.closest("[data-nuki]");
  if(inc){
    var k1 = inc.getAttribute("data-inc"); var e1 = cartEntry(k1);
+   var curTotal = cartTotals().count;
+   if(curTotal >= MAX_ORDER_COUNT){
+     var lm = document.getElementById("order-limit-msg");
+     if(lm){ lm.style.display = "block"; lm.textContent = "ご予約は合計"+MAX_ORDER_COUNT+"個までです。これ以上は追加できません。"; lm.scrollIntoView({behavior:"smooth", block:"center"}); }
+     updateOrderSummary(); return;
+   }
    if(e1.qty < 20){ e1.qty++; syncUnits(e1); }
    updateRow(k1); updateOrderSummary(); return;
  }
@@ -1093,6 +1126,7 @@ function showOrderDone(text, totals){
 document.getElementById("order-submit").addEventListener("click", function(){
  var totals = cartTotals();
  if(totals.count===0){ orderError("商品を1つ以上選んでください。"); return; }
+ if(totals.count > MAX_ORDER_COUNT){ orderError("ご予約は合計"+MAX_ORDER_COUNT+"個までです。個数を減らしてください。"); return; }
  for(var dk in cart){
    var de = cart[dk];
    if(de.qty>0 && canCustomize(de)){
@@ -1109,7 +1143,7 @@ document.getElementById("order-submit").addEventListener("click", function(){
    }
  }
  var sel = document.getElementById("order-time");
- if(sel.disabled || !sel.value){ orderError("本日の予約受付は終了しました（受け取りは20:00までです）。"); return; }
+ if(sel.disabled || !sel.value){ orderError("本日の受付は終了しました"); return; }
  var name = document.getElementById("order-name").value.trim();
  var phone = document.getElementById("order-phone").value.trim();
  var email = document.getElementById("order-email").value.trim();
