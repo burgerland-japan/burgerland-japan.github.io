@@ -364,7 +364,7 @@ h1.page{font-family:"Bowlby One",sans-serif;font-size:1.9rem;margin:0;line-heigh
       <div id="gate-area"></div>
 
       <button class="btn red" type="button" id="stamp-btn" style="margin-top:16px">🎟 今日のスタンプを押す</button>
-      <p style="text-align:center;font-size:.75rem;font-weight:700;color:var(--dim);margin:8px 0 0">スタンプは1日1個まで。店頭QRの確認は来店のたびに必要です。</p>
+      <p style="text-align:center;font-size:.75rem;font-weight:700;color:var(--dim);margin:8px 0 0">スタンプは1日1個まで。累計はこのスマホに保存されます。店頭のスタンプ専用QRの確認は来店のたびに必要です。</p>
       <div id="stamp-message"></div>
 
       <div style="margin-top:24px" id="history-area"></div>
@@ -558,8 +558,67 @@ var COUPONS = [
  {key:"stamp-15",title:"お好きなバーガー 50%引",detail:"バーガーメニューの中からお好きな1品を、単品価格の50%引でご注文いただけます。看板のオリジナルバーガーはもちろん、新作バーガーにも使えます。",condition:"スタンプ15個の特典。お食事とあわせてご注文ください。",need:15}
 ];
 
-/* ================= state (このページを開いている間だけ保持) ================= */
-var state = { stamps: [], redeemed: {}, verified: false, stampedToday: false };
+/* ================= state (スタンプ累計はlocalStorageに保存し、閉じても残る) ================= */
+var STAMP_STORAGE_KEY = "burgerland-stamp-v1";
+var state = { stamps: [], redeemed: {}, verified: false, verifiedUntil: 0, stampedToday: false, lastStampDate: "" };
+function validStampDate(s){ return typeof s==="string" && /^\d{4}-\d{2}-\d{2}$/.test(s); }
+function normalizeStampState(raw){
+ var stamps=[], seen={};
+ ((raw && raw.stamps) || []).forEach(function(d){
+   if(validStampDate(d) && !seen[d]){ seen[d]=true; stamps.push(d); }
+ });
+ stamps.sort();
+ var last = (raw && validStampDate(raw.lastStampDate)) ? raw.lastStampDate : "";
+ if(stamps.length && stamps[stamps.length-1] > last) last = stamps[stamps.length-1];
+ if(last && !seen[last]){ stamps.push(last); stamps.sort(); }
+ return {
+   stamps: stamps,
+   redeemed: (raw && raw.redeemed && typeof raw.redeemed==="object" && !Array.isArray(raw.redeemed)) ? raw.redeemed : {},
+   lastStampDate: last
+ };
+}
+function loadStampState(){
+ var merged = normalizeStampState({ stamps: state.stamps, redeemed: state.redeemed, lastStampDate: state.lastStampDate });
+ try{
+   var saved = window.localStorage.getItem(STAMP_STORAGE_KEY);
+   if(saved){
+     var parsed = normalizeStampState(JSON.parse(saved));
+     /* 既存のメモリ内スタンプがあれば、保存分と合体して引き継ぐ */
+     merged = normalizeStampState({
+       stamps: parsed.stamps.concat(merged.stamps),
+       redeemed: Object.assign({}, parsed.redeemed, merged.redeemed),
+       lastStampDate: parsed.lastStampDate > merged.lastStampDate ? parsed.lastStampDate : merged.lastStampDate
+     });
+   }
+ }catch(e){}
+ state.stamps = merged.stamps;
+ state.redeemed = merged.redeemed;
+ state.lastStampDate = merged.lastStampDate;
+ state.stampedToday = state.lastStampDate === todayStr() || state.stamps.indexOf(todayStr()) >= 0;
+ return state;
+}
+function saveStampState(){
+ state.lastStampDate = state.stamps.length ? state.stamps[state.stamps.length-1] : state.lastStampDate;
+ state.stampedToday = state.lastStampDate === todayStr() || state.stamps.indexOf(todayStr()) >= 0;
+ try{
+   window.localStorage.setItem(STAMP_STORAGE_KEY, JSON.stringify({
+     stamps: state.stamps, redeemed: state.redeemed, lastStampDate: state.lastStampDate
+   }));
+ }catch(e){}
+}
+function isVerified(){
+ if(state.verified && state.verifiedUntil && Date.now() > state.verifiedUntil){
+   state.verified=false; state.verifiedUntil=0;
+ }
+ return !!state.verified;
+}
+loadStampState();
+saveStampState();
+try{
+ window.addEventListener("storage", function(e){
+   if(e.key===STAMP_STORAGE_KEY){ loadStampState(); if(typeof renderAll==="function") renderAll(); }
+ });
+}catch(e){}
 
 function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;"); }
 function chili(n){ if(!n) return ""; var s=""; for(var i=0;i<n;i++) s+="🌶"; return '<span class="chili" aria-label="辛さレベル'+n+'">'+s+"</span>"; }
@@ -624,6 +683,7 @@ document.getElementById("menu-body").innerHTML = MENU.map(function(cat){
 /* ================= stamp & coupon rendering ================= */
 function renderAll(){ renderStamps(); renderCoupons(); }
 function renderStamps(){
+ loadStampState();
  var count = state.stamps.length;
  var grid = document.getElementById("stamp-grid");
  var html="";
@@ -655,20 +715,17 @@ function renderStamps(){
  var gate=document.getElementById("gate-area");
  if(state.stampedToday){
    gate.innerHTML='<p class="status-ok">✓ 今日のスタンプは押済みです。また明日どうぞ！</p>';
- } else if(state.verified){
+ } else if(isVerified()){
    gate.innerHTML='<p class="status-ok" role="status">📷 店頭QRを確認しました！下のボタンでスタンプを押せます</p>';
  } else {
    gate.innerHTML='<div class="gate"><h3>🔒 スタンプは店頭QRが必要です</h3>'+
-   "<p>お会計のときに、レジ横のQRコードを読み取るとスタンプが押せるようになります（お家からは押せません）。</p>"+
-   '<button class="btn blue" type="button" id="scan-btn" style="margin-top:12px">📷 店頭QRを読み取る</button>'+
-   '<div class="code-row"><input id="code-input" type="text" placeholder="QRの下のコード" autocomplete="off" autocapitalize="characters" aria-label="QRの下に書かれたコード" />'+
-   '<button type="button" id="code-btn">コードで開く</button></div>'+
+   "<p>お会計のときに、店頭のスタンプ専用QRを読み取ってください。アプリ紹介QRだけではスタンプは押せません。</p>"+
+   '<button class="btn blue" type="button" id="scan-btn" style="margin-top:12px">📷 店頭のスタンプ専用QRを読み取る</button>'+
    '<p class="err" id="code-err" role="alert" style="display:none"></p></div>';
    document.getElementById("scan-btn").addEventListener("click", openScanner);
-   document.getElementById("code-btn").addEventListener("click", function(){ verifyCode(document.getElementById("code-input").value); });
  }
  var btn=document.getElementById("stamp-btn");
- btn.disabled = state.stampedToday || !state.verified;
+ btn.disabled = state.stampedToday || !isVerified();
  btn.textContent = state.stampedToday ? "今日のスタンプは押済みです" : "🎟 今日のスタンプを押す";
  /* history */
  var hist=document.getElementById("history-area");
@@ -684,13 +741,15 @@ function verifyCode(raw){
  var code=(raw||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
  var err=document.getElementById("code-err");
  if(code!==STAMP_CODE){
-   state.verified=false;
-   if(err){ err.style.display="block"; err.textContent=code?"コードが違います。店頭QRの下に書かれたコードを確認してください。":"コードを入力してください（QRの下に書かれた文字です）。"; }
+   state.verified=false; state.verifiedUntil=0;
+   if(err){ err.style.display="block"; err.textContent="このQRではスタンプを押せません。店頭のスタンプ専用QRを読み取ってください。"; }
    return false;
  }
  state.verified=true;
+ state.verifiedUntil=Date.now()+15*60*1000; /* 読み取り後15分だけ有効。閉じれば消える */
  setStampMessage(null);
  renderStamps();
+ setTimeout(function(){ if(!isVerified()) renderStamps(); }, 15*60*1000+1000);
  return true;
 }
 function setStampMessage(text){
@@ -698,10 +757,14 @@ function setStampMessage(text){
  box.innerHTML = text?'<p class="msg-box" role="status">'+esc(text)+"</p>":"";
 }
 document.getElementById("stamp-btn").addEventListener("click", function(){
- if(state.stampedToday || !state.verified) return;
- state.stamps.push(todayStr());
+ loadStampState(); /* 別タブ・再読み込み後でも1日1個を守る */
+ if(state.stampedToday || !isVerified()){ renderStamps(); return; }
+ if(state.stamps.indexOf(todayStr())<0) state.stamps.push(todayStr());
+ state.stamps.sort();
+ state.lastStampDate=todayStr();
  state.stampedToday=true;
- state.verified=false;
+ state.verified=false; state.verifiedUntil=0;
+ saveStampState();
  setStampMessage("スタンプを押しました！ご来店ありがとうございます。");
 renderAll();
 });
@@ -742,6 +805,7 @@ function openCouponModal(c){
  '<button type="button" data-close style="width:100%;background:none;border:none;font-weight:900;color:var(--dim);margin-top:8px;min-height:44px">やめておく</button>');
  document.getElementById("coupon-use").addEventListener("click", function(){
    state.redeemed[c.key]=true;
+   saveStampState();
    renderAll();
    openModal('<div class="center-done"><div class="done-circle">✓</div><p style="font-size:1.1rem;font-weight:900;margin:12px 0 0">使用済みにしました</p><p style="font-size:.88rem;font-weight:700;color:var(--dim);margin:4px 0 0">ありがとうございました！</p></div>'+
    '<button class="btn gold" type="button" data-close style="margin-top:16px">閉じる</button>');
@@ -753,9 +817,13 @@ function openCouponModal(c){
 var scanStream=null, scanRaf=0, scanStopped=true;
 function extractCode(raw){
  var text=(raw||"").trim();
- try{ var u=new URL(text); var t=u.searchParams.get("t"); if(t) return t.toUpperCase().replace(/[^A-Z0-9]/g,""); }catch(e){}
- var m=/stamp[:=]([A-Za-z0-9]+)/i.exec(text); if(m&&m[1]) return m[1].toUpperCase();
- return text.toUpperCase().replace(/[^A-Z0-9]/g,"");
+ try{
+   var u=new URL(text);
+   var t=u.searchParams.get("t");
+   var allowedHost = u.hostname==="burgerland-japan.github.io" || u.hostname===window.location.hostname;
+   if(t && allowedHost) return t.toUpperCase().replace(/[^A-Z0-9]/g,"");
+ }catch(e){}
+ return ""; /* コードの手入力・アプリ紹介QR・素の文字列では開けない */
 }
 function stopScanner(){
  scanStopped=true; cancelAnimationFrame(scanRaf);
@@ -764,7 +832,7 @@ function stopScanner(){
 function openScanner(){
  openModal('<button class="x" type="button" data-close aria-label="閉じる">✕</button><h2>店頭QRを読み取る</h2>'+
  '<div id="scan-body"><div class="scan-frame"><video id="scan-video" playsinline muted></video><span class="guide"></span></div>'+
- '<p style="text-align:center;font-size:.88rem;font-weight:700;color:var(--dim);margin:8px 0 0">レジ横のQRコードを枠の中に入れてください</p></div>'+
+ '<p style="text-align:center;font-size:.88rem;font-weight:700;color:var(--dim);margin:8px 0 0">店頭のスタンプ専用QRを枠の中に入れてください</p></div>'+
  '<button class="btn white" type="button" data-close style="margin-top:16px">やめておく</button>');
  var x=document.querySelector("#modal-root [data-close]"); if(x) x.addEventListener("click", closeModal);
  document.querySelectorAll("#modal-root [data-close]").forEach(function(b){ b.addEventListener("click", closeModal); });
@@ -800,7 +868,7 @@ function openScanner(){
    }
  }
  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
-   document.getElementById("scan-body").innerHTML='<p class="err" role="alert">このブラウザではカメラを使えませんでした。QRの下のコードを入力してください。</p>';
+   document.getElementById("scan-body").innerHTML='<p class="err" role="alert">このブラウザではカメラを使えませんでした。スマホのカメラで店頭のスタンプ専用QRを読み取ってください。</p>';
    return;
  }
  navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:false}).then(function(stream){
@@ -809,7 +877,7 @@ function openScanner(){
    video.play().then(function(){ scanRaf=requestAnimationFrame(tick); });
  }).catch(function(){
    var body=document.getElementById("scan-body");
-   if(body) body.innerHTML='<p class="err" role="alert">カメラを起動できませんでした。ブラウザのカメラ許可を確認するか、QRの下のコードを入力してください。</p>';
+   if(body) body.innerHTML='<p class="err" role="alert">カメラを起動できませんでした。ブラウザのカメラ許可を確認するか、スマホのカメラで店頭のスタンプ専用QRを読み取ってください。</p>';
  });
 }
 
@@ -1224,9 +1292,16 @@ renderAll();
    var t=new URLSearchParams(window.location.search).get("t");
    if(t){
      goTab("stamp");
-     if(!verifyCode(t)){
+     var ok=verifyCode(t);
+     /* URLに残すと再読み込み・翌日でも開けてしまうため、確認後は消す */
+     try{
+       var clean=new URL(window.location.href);
+       clean.searchParams.delete("t");
+       window.history.replaceState(null,"",clean.pathname+clean.search+clean.hash);
+     }catch(e){}
+     if(!ok){
        var err=document.getElementById("code-err");
-       if(err){ err.style.display="block"; err.textContent="コードが違います。店頭QRの下に書かれたコードを確認してください。"; }
+       if(err){ err.style.display="block"; err.textContent="このQRではスタンプを押せません。店頭のスタンプ専用QRを読み取ってください。"; }
      }
    }
  }catch(e){}
