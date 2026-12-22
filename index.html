@@ -679,16 +679,19 @@ function renderStamps(){
    hist.innerHTML='<p style="text-align:center;font-size:.9rem;font-weight:700;color:var(--dim)">まだスタンプがありません。ご来店のときに押してね！</p>';
  }
 }
+var STAMP_CODE = "K7M2PX9Q"; /* 店頭スタンプQRのコード（一致したときだけ押せる） */
 function verifyCode(raw){
  var code=(raw||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
  var err=document.getElementById("code-err");
- if(code.length<4){
-   if(err){ err.style.display="block"; err.textContent="コードを入力してください（QRの下に書かれた文字です）。"; }
-   return;
+ if(code!==STAMP_CODE){
+   state.verified=false;
+   if(err){ err.style.display="block"; err.textContent=code?"コードが違います。店頭QRの下に書かれたコードを確認してください。":"コードを入力してください（QRの下に書かれた文字です）。"; }
+   return false;
  }
  state.verified=true;
  setStampMessage(null);
  renderStamps();
+ return true;
 }
 function setStampMessage(text){
  var box=document.getElementById("stamp-message");
@@ -1213,7 +1216,21 @@ document.getElementById("order-submit").addEventListener("click", function(){
 renderOrderMenu();
 updateOrderSummary();
 
+
 renderAll();
+/* スタンプQR（?t=コード）から直接開いた場合は、コード一致時のみスタンプ画面を開いて押せる状態にする */
+(function(){
+ try{
+   var t=new URLSearchParams(window.location.search).get("t");
+   if(t){
+     goTab("stamp");
+     if(!verifyCode(t)){
+       var err=document.getElementById("code-err");
+       if(err){ err.style.display="block"; err.textContent="コードが違います。店頭QRの下に書かれたコードを確認してください。"; }
+     }
+   }
+ }catch(e){}
+})();
 </script>
 </body>
 </html>
