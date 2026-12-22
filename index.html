@@ -362,6 +362,7 @@ h1.page{font-family:"Bowlby One",sans-serif;font-size:1.9rem;margin:0;line-heigh
       </div>
 
       <div id="gate-area"></div>
+      <div id="recovery-area"></div>
 
       <button class="btn red" type="button" id="stamp-btn" style="margin-top:16px">🎟 今日のスタンプを押す</button>
       <p style="text-align:center;font-size:.75rem;font-weight:700;color:var(--dim);margin:8px 0 0">スタンプは1日1個まで。累計はこのスマホに保存されます。店頭のスタンプ専用QRの確認は来店のたびに必要です。</p>
@@ -560,7 +561,7 @@ var COUPONS = [
 
 /* ================= state (スタンプ累計はlocalStorageに保存し、閉じても残る) ================= */
 var STAMP_STORAGE_KEY = "burgerland-stamp-v1";
-var state = { stamps: [], redeemed: {}, verified: false, verifiedUntil: 0, stampedToday: false, lastStampDate: "" };
+var state = { stamps: [], redeemed: {}, verified: false, verifiedUntil: 0, stampedToday: false, lastStampDate: "", bonusCount: 0, recoveryDone: false, recoveryDate: "" };
 function validStampDate(s){ return typeof s==="string" && /^\d{4}-\d{2}-\d{2}$/.test(s); }
 function normalizeStampState(raw){
  var stamps=[], seen={};
@@ -571,14 +572,20 @@ function normalizeStampState(raw){
  var last = (raw && validStampDate(raw.lastStampDate)) ? raw.lastStampDate : "";
  if(stamps.length && stamps[stamps.length-1] > last) last = stamps[stamps.length-1];
  if(last && !seen[last]){ stamps.push(last); stamps.sort(); }
- return {
-   stamps: stamps,
-   redeemed: (raw && raw.redeemed && typeof raw.redeemed==="object" && !Array.isArray(raw.redeemed)) ? raw.redeemed : {},
-   lastStampDate: last
- };
+  var bonus = Math.floor(Number(raw && raw.bonusCount) || 0);
+  if(!(bonus>0)) bonus = 0;
+  if(bonus>12) bonus = 12; /* 復旧分は最大12個（2026-12-10頃の公開から1日1個が上限） */
+  return {
+    stamps: stamps,
+    redeemed: (raw && raw.redeemed && typeof raw.redeemed==="object" && !Array.isArray(raw.redeemed)) ? raw.redeemed : {},
+    lastStampDate: last,
+    bonusCount: bonus,
+    recoveryDone: !!(raw && raw.recoveryDone),
+    recoveryDate: (raw && validStampDate(raw.recoveryDate)) ? raw.recoveryDate : ""
+  };
 }
 function loadStampState(){
- var merged = normalizeStampState({ stamps: state.stamps, redeemed: state.redeemed, lastStampDate: state.lastStampDate });
+ var merged = normalizeStampState({ stamps: state.stamps, redeemed: state.redeemed, lastStampDate: state.lastStampDate, bonusCount: state.bonusCount, recoveryDone: state.recoveryDone, recoveryDate: state.recoveryDate });
  try{
    var saved = window.localStorage.getItem(STAMP_STORAGE_KEY);
    if(saved){
@@ -587,13 +594,19 @@ function loadStampState(){
      merged = normalizeStampState({
        stamps: parsed.stamps.concat(merged.stamps),
        redeemed: Object.assign({}, parsed.redeemed, merged.redeemed),
-       lastStampDate: parsed.lastStampDate > merged.lastStampDate ? parsed.lastStampDate : merged.lastStampDate
-     });
+        lastStampDate: parsed.lastStampDate > merged.lastStampDate ? parsed.lastStampDate : merged.lastStampDate,
+        bonusCount: Math.max(parsed.bonusCount, merged.bonusCount),
+        recoveryDone: parsed.recoveryDone || merged.recoveryDone,
+        recoveryDate: (parsed.recoveryDate && merged.recoveryDate) ? (parsed.recoveryDate < merged.recoveryDate ? parsed.recoveryDate : merged.recoveryDate) : (parsed.recoveryDate || merged.recoveryDate)
+      });
    }
  }catch(e){}
- state.stamps = merged.stamps;
- state.redeemed = merged.redeemed;
- state.lastStampDate = merged.lastStampDate;
+  state.stamps = merged.stamps;
+  state.redeemed = merged.redeemed;
+  state.lastStampDate = merged.lastStampDate;
+  state.bonusCount = merged.bonusCount;
+  state.recoveryDone = merged.recoveryDone;
+  state.recoveryDate = merged.recoveryDate;
  state.stampedToday = state.lastStampDate === todayStr() || state.stamps.indexOf(todayStr()) >= 0;
  return state;
 }
@@ -601,11 +614,13 @@ function saveStampState(){
  state.lastStampDate = state.stamps.length ? state.stamps[state.stamps.length-1] : state.lastStampDate;
  state.stampedToday = state.lastStampDate === todayStr() || state.stamps.indexOf(todayStr()) >= 0;
  try{
-   window.localStorage.setItem(STAMP_STORAGE_KEY, JSON.stringify({
-     stamps: state.stamps, redeemed: state.redeemed, lastStampDate: state.lastStampDate
-   }));
+    window.localStorage.setItem(STAMP_STORAGE_KEY, JSON.stringify({
+      stamps: state.stamps, redeemed: state.redeemed, lastStampDate: state.lastStampDate,
+      bonusCount: state.bonusCount, recoveryDone: state.recoveryDone, recoveryDate: state.recoveryDate
+    }));
  }catch(e){}
 }
+function stampTotal(){ return state.stamps.length + (state.bonusCount||0); } /* 表示・特典判定は実スタンプ＋復旧分 */
 function isVerified(){
  if(state.verified && state.verifiedUntil && Date.now() > state.verifiedUntil){
    state.verified=false; state.verifiedUntil=0;
@@ -683,8 +698,8 @@ document.getElementById("menu-body").innerHTML = MENU.map(function(cat){
 /* ================= stamp & coupon rendering ================= */
 function renderAll(){ renderStamps(); renderCoupons(); }
 function renderStamps(){
- loadStampState();
- var count = state.stamps.length;
+  loadStampState();
+  var count = stampTotal();
  var grid = document.getElementById("stamp-grid");
  var html="";
  for(var i=0;i<15;i++){
@@ -728,9 +743,10 @@ function renderStamps(){
  btn.disabled = state.stampedToday || !isVerified();
  btn.textContent = state.stampedToday ? "今日のスタンプは押済みです" : "🎟 今日のスタンプを押す";
  /* history */
- var hist=document.getElementById("history-area");
- if(state.stamps.length){
-   hist.innerHTML='<div class="sec-title"><h2>HISTORY</h2><span class="ja">スタンプ履歴</span><span class="dots halftone"></span></div><ul class="plain history">'+
+  var hist=document.getElementById("history-area");
+  if(state.stamps.length || state.bonusCount){
+    hist.innerHTML='<div class="sec-title"><h2>HISTORY</h2><span class="ja">スタンプ履歴</span><span class="dots halftone"></span></div><ul class="plain history">'+
+    (state.bonusCount ? "<li>🛠 復旧分 +"+state.bonusCount+"個（店頭でお戻ししました）</li>" : "")+
    state.stamps.slice().reverse().map(function(d){ return "<li>📅 "+fmtDate(d)+"</li>"; }).join("")+"</ul>";
  } else {
    hist.innerHTML='<p style="text-align:center;font-size:.9rem;font-weight:700;color:var(--dim)">まだスタンプがありません。ご来店のときに押してね！</p>';
@@ -752,6 +768,88 @@ function verifyCode(raw){
  setTimeout(function(){ if(!isVerified()) renderStamps(); }, 15*60*1000+1000);
  return true;
 }
+
+/* ================= 店員用スタンプ復旧（?r=コードのQRでのみ開く。通常画面に入口なし） ================= */
+var RECOVERY_CODE = "KHB77PTZW2"; /* 店員用復旧QRのコード。掲示しないカードにのみ印刷 */
+var RECOVERY_MAX = 12;
+var recoveryUntil = 0;
+function closeRecoveryPanel(){
+  recoveryUntil = 0;
+  var area=document.getElementById("recovery-area");
+  if(area) area.innerHTML="";
+}
+function openRecoveryPanel(){
+  loadStampState();
+  recoveryUntil = Date.now()+15*60*1000; /* 開いたまま放置されても15分で閉じる */
+  setTimeout(function(){ if(recoveryUntil && Date.now()>recoveryUntil) closeRecoveryPanel(); }, 15*60*1000+1000);
+  var area=document.getElementById("recovery-area");
+  if(state.recoveryDone){
+    area.innerHTML='<div class="gate" style="border-color:var(--red)"><h3>🛠 店員用復旧</h3>'+
+    '<p>このスマホは復旧済みです'+(state.recoveryDate ? "（"+fmtDate(state.recoveryDate)+"）" : "")+"。復旧分は +"+state.bonusCount+"個、現在の合計は "+stampTotal()+"個です。二重の付与はできません。</p>"+
+    '<button class="btn blue" type="button" id="recovery-close" style="margin-top:12px">閉じる</button></div>';
+    document.getElementById("recovery-close").addEventListener("click", closeRecoveryPanel);
+    return;
+  }
+  area.innerHTML='<div class="gate" style="border-color:var(--red)"><h3>🛠 店員用復旧</h3>'+
+  "<p>2026年12月22日以前に押して消えてしまったスタンプを、自己申告分だけお戻しします。店員が申告個数を入力してください（1〜"+RECOVERY_MAX+"個、1回だけ）。</p>"+
+  "<p>現在の合計："+stampTotal()+"個（うち復旧分 +"+state.bonusCount+"個）</p>"+
+  '<label for="recovery-count" style="display:block;font-weight:900;margin-top:12px">申告個数</label>'+
+  '<input id="recovery-count" type="number" inputmode="numeric" min="1" max="'+RECOVERY_MAX+'" step="1" style="width:100%;border:2px solid var(--ink);background:var(--paper);padding:10px;font-size:1.1rem;font-family:inherit;color:var(--ink);border-radius:0;margin-top:6px" />'+
+  '<p class="err" id="recovery-err" role="alert" style="display:none"></p>'+
+  '<div id="recovery-confirm"></div>'+
+  '<button class="btn red" type="button" id="recovery-apply" style="margin-top:12px">この個数をお戻しする</button>'+
+  '<button class="btn blue" type="button" id="recovery-close" style="margin-top:8px">やめる</button></div>';
+  document.getElementById("recovery-close").addEventListener("click", closeRecoveryPanel);
+  document.getElementById("recovery-apply").addEventListener("click", function(){
+    var err=document.getElementById("recovery-err");
+    var n=Math.floor(Number(document.getElementById("recovery-count").value));
+    if(!(n>=1 && n<=RECOVERY_MAX)){
+      err.style.display="block";
+      err.textContent="申告個数は1〜"+RECOVERY_MAX+"個で入力してください。";
+      return;
+    }
+    err.style.display="none";
+    loadStampState();
+    document.getElementById("recovery-confirm").innerHTML=
+      '<p class="msg-box" role="status">申告 '+n+'個をお戻しします。合計は '+(stampTotal()+n)+'個になります。よろしいですか？</p>'+
+      '<button class="btn red" type="button" id="recovery-yes" style="margin-top:8px">確定する</button>';
+    document.getElementById("recovery-yes").addEventListener("click", function(){ applyRecovery(n); });
+  });
+}
+function applyRecovery(n){
+  loadStampState(); /* 別タブで復旧済みになっていないか再確認 */
+  if(state.recoveryDone){ openRecoveryPanel(); return; }
+  if(!recoveryUntil || Date.now()>recoveryUntil){
+    closeRecoveryPanel();
+    setStampMessage("復旧画面の有効時間が切れました。店員用QRをもう一度読み取ってください。");
+    return;
+  }
+  n=Math.floor(Number(n));
+  if(!(n>=1 && n<=RECOVERY_MAX)) return;
+  state.bonusCount = Math.min(RECOVERY_MAX, (state.bonusCount||0) + n);
+  state.recoveryDone = true;
+  state.recoveryDate = todayStr();
+  saveStampState();
+  recoveryUntil = 0;
+  renderAll();
+  var area=document.getElementById("recovery-area");
+  area.innerHTML='<div class="gate" style="border-color:var(--red)"><h3>🛠 店員用復旧</h3>'+
+  '<p>復旧分 +'+state.bonusCount+"個をお戻ししました。現在の合計は "+stampTotal()+"個です。ご迷惑をおかけしてすみませんでした。</p>"+
+  '<button class="btn blue" type="button" id="recovery-close" style="margin-top:12px">閉じる</button></div>';
+  document.getElementById("recovery-close").addEventListener("click", closeRecoveryPanel);
+  setStampMessage("スタンプを "+state.bonusCount+"個お戻ししました。合計 "+stampTotal()+"個です。");
+}
+function verifyRecoveryCode(raw){
+  var code=(raw||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
+  if(code!==RECOVERY_CODE){
+    var area=document.getElementById("recovery-area");
+    if(area) area.innerHTML='<div class="gate" style="border-color:var(--red)"><h3>🛠 店員用復旧</h3><p class="err" role="alert">このQRでは復旧できません。</p></div>';
+    return false;
+  }
+  openRecoveryPanel();
+  return true;
+}
+
 function setStampMessage(text){
  var box=document.getElementById("stamp-message");
  box.innerHTML = text?'<p class="msg-box" role="status">'+esc(text)+"</p>":"";
@@ -771,7 +869,8 @@ renderAll();
 
 /* ================= coupons ================= */
 function renderCoupons(){
- var count=state.stamps.length;
+  loadStampState();
+  var count=stampTotal();
  document.getElementById("coupon-list").innerHTML = COUPONS.map(function(c){
    var used=!!state.redeemed[c.key];
    var available=!used && count>=c.need;
@@ -1286,23 +1385,29 @@ updateOrderSummary();
 
 
 renderAll();
-/* スタンプQR（?t=コード）から直接開いた場合は、コード一致時のみスタンプ画面を開いて押せる状態にする */
+/* スタンプQR（?t=コード）／店員用復旧QR（?r=コード）から直接開いた場合は、コード一致時のみ開く */
 (function(){
  try{
-   var t=new URLSearchParams(window.location.search).get("t");
-   if(t){
+   var params=new URLSearchParams(window.location.search);
+   var t=params.get("t");
+   var r=params.get("r");
+   if(t || r){
      goTab("stamp");
-     var ok=verifyCode(t);
-     /* URLに残すと再読み込み・翌日でも開けてしまうため、確認後は消す */
+     /* URLに残すと再読み込み・翌日でも開けてしまうため、確認前に消す */
      try{
        var clean=new URL(window.location.href);
        clean.searchParams.delete("t");
+       clean.searchParams.delete("r");
        window.history.replaceState(null,"",clean.pathname+clean.search+clean.hash);
      }catch(e){}
-     if(!ok){
-       var err=document.getElementById("code-err");
-       if(err){ err.style.display="block"; err.textContent="このQRではスタンプを押せません。店頭のスタンプ専用QRを読み取ってください。"; }
+     if(t){
+       var ok=verifyCode(t);
+       if(!ok){
+         var err=document.getElementById("code-err");
+         if(err){ err.style.display="block"; err.textContent="このQRではスタンプを押せません。店頭のスタンプ専用QRを読み取ってください。"; }
+       }
      }
+     if(r) verifyRecoveryCode(r);
    }
  }catch(e){}
 })();
