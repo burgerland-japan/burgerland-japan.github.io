@@ -414,7 +414,7 @@ h1.page{font-family:"Bowlby One",sans-serif;font-size:1.9rem;margin:0;line-heigh
     <div class="px" style="padding-top:16px">
       <div class="page-head"><h1 class="page">TAKEOUT</h1><span class="ja">持ち帰り予約</span></div>
       <div id="last-order"></div>
-      <p style="margin:8px 0 0;font-size:.9rem;font-weight:700">現在、予約メールが届かない不具合のため、持ち帰り予約を一時停止しています。ご来店でのお持ち帰りは通常通り可能です。店頭でのお持ち帰りなので、バーガー・サンドイッチはポテト付きです。このページから送信すると、お店に注文メールが届きます。送信完了の画面がご注文の控えになりますので、スクリーンショットで保存してください。</p>
+      <p style="margin:8px 0 0;font-size:.9rem;font-weight:700">現在、予約メールが届かない不具合のため、持ち帰り予約を一時停止しています。ご来店でのお持ち帰りは通常通り可能です。店頭でのお持ち帰りなので、バーガー・サンドイッチはポテト付きです。</p>
       <div class="note-box" style="background:var(--cheese)">
         <p style="margin:0;font-weight:900">🥬 各種ハンバーガー・サンドイッチにはレタス・トマト・オニオン・マスタード・マヨネーズが入っています</p>
         <p style="margin:4px 0 0">苦手なものがある方は、1個ごとの「抜き」から選べます。</p>
@@ -1395,9 +1395,9 @@ document.getElementById("order-submit").addEventListener("click", function(){
    errEl.style.display = "none";
    var controller = (typeof AbortController !== "undefined") ? new AbortController() : null;
    var timer = controller ? setTimeout(function(){ controller.abort(); }, 20000) : null;
-   fetch("https://formsubmit.co/ajax/" + SHOP_ORDER_EMAIL, {
+   fetch("https://script.google.com/macros/s/AKfycbxCkaKZCkA2YsqjyY7K2UVfoOm5KDTufFnIZVrlaAi8tiXqB911sD2sL1qzKbEqtm9u/exec", {
      method: "POST",
-     headers: { "Content-Type": "application/json", "Accept": "application/json" },
+     headers: { "Content-Type": "text/plain;charset=utf-8" },
      signal: controller ? controller.signal : undefined,
      body: JSON.stringify({
        "email": email,
